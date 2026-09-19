@@ -1,7 +1,8 @@
 import axios from "axios";
 
 const api = axios.create({
-  baseURL: import.meta.env.VITE_API_URL || "http://localhost:5000/api",
+  baseURL:
+    import.meta.env.VITE_API_URL || "https://healmap-server.onrender.com/api",
   withCredentials: true,
   headers: {
     "Content-Type": "application/json",
@@ -24,7 +25,7 @@ api.interceptors.response.use(
     const message =
       err.response?.data?.message || err.message || "Something went wrong";
     return Promise.reject({ ...err, message });
-  }
+  },
 );
 
 export default api;
