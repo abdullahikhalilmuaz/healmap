@@ -1,0 +1,123 @@
+.emergency-page {
+  min-height: calc(100vh - 68px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 40px 20px;
+  background:
+    radial-gradient(circle at 20% 20%, rgba(239, 68, 68, 0.12), transparent 45%),
+    radial-gradient(circle at 80% 80%, rgba(139, 92, 246, 0.12), transparent 45%),
+    var(--bg);
+}
+
+.emergency-card {
+  background: white;
+  border-radius: var(--radius-lg);
+  padding: 40px 32px;
+  max-width: 520px;
+  width: 100%;
+  text-align: center;
+  box-shadow: var(--shadow-lg);
+  border: 1px solid var(--border);
+}
+
+.emergency-card.success {
+  text-align: left;
+}
+
+.emergency-card h1 {
+  font-size: 1.6rem;
+  font-weight: 800;
+  margin-bottom: 10px;
+}
+
+.emergency-card h2 {
+  font-size: 1.25rem;
+  font-weight: 700;
+  margin: 12px 0 4px;
+}
+
+.big-icon {
+  font-size: 3.5rem;
+  margin-bottom: 12px;
+  display: inline-block;
+}
+
+.big-icon.pulse {
+  animation: pulse-icon 2s ease-in-out infinite;
+}
+
+@keyframes pulse-icon {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.12); }
+}
+
+.btn-emergency {
+  padding: 18px;
+  background: linear-gradient(135deg, #ef4444 0%, #b91c1c 100%);
+  color: white;
+  font-weight: 700;
+  font-size: 1.05rem;
+  border-radius: var(--radius);
+  box-shadow: 0 12px 30px rgba(239, 68, 68, 0.35);
+  transition: transform 0.15s ease;
+}
+
+.btn-emergency:hover {
+  transform: translateY(-2px);
+}
+
+.error {
+  color: var(--danger);
+  font-size: 0.9rem;
+}
+
+.emergency-tips {
+  margin-top: 28px;
+  text-align: left;
+  padding-top: 20px;
+  border-top: 1px solid var(--border);
+}
+
+.emergency-tips h3 {
+  font-size: 0.95rem;
+  margin-bottom: 8px;
+}
+
+.emergency-tips ul {
+  list-style: disc;
+  padding-left: 20px;
+  color: var(--text-muted);
+  font-size: 0.9rem;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.emergency-metrics {
+  display: flex;
+  gap: 12px;
+  margin: 20px 0;
+}
+
+.metric {
+  flex: 1;
+  padding: 14px;
+  background: var(--bg);
+  border-radius: var(--radius);
+  text-align: center;
+}
+
+.metric strong {
+  display: block;
+  font-size: 1.3rem;
+  font-weight: 800;
+  color: var(--primary);
+}
+
+.metric small {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+.w-full { width: 100%; }
