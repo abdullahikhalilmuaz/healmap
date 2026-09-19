@@ -6,7 +6,6 @@ import { hospitalService } from "../services/hospitalService";
 import { getRoute } from "../services/routeService";
 import "./MapPage.css";
 
-// Fix Leaflet icon paths for Vite
 delete L.Icon.Default.prototype._getIconUrl;
 L.Icon.Default.mergeOptions({
   iconRetinaUrl: "https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon-2x.png",
@@ -14,12 +13,10 @@ L.Icon.Default.mergeOptions({
   shadowUrl: "https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png",
 });
 
-// Katsina city center — the primary city for this FYP
 const KATSINA = [12.9908, 7.6018];
-// If GPS is more than this many km from Katsina, assume it's wrong (IP-based)
 const WRONG_LOCATION_THRESHOLD_KM = 500;
+const NEARBY_RADIUS_KM = 50;
 
-// Haversine for client-side sanity check
 const distanceKm = (lat1, lon1, lat2, lon2) => {
   const R = 6371;
   const toRad = (d) => (d * Math.PI) / 180;
@@ -31,7 +28,6 @@ const distanceKm = (lat1, lon1, lat2, lon2) => {
   return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 };
 
-// Custom user icon
 const userIcon = L.divIcon({
   className: "",
   html: `<div style="
@@ -69,72 +65,59 @@ const MapPage = () => {
   const [userPos, setUserPos] = useState(null);
   const [loading, setLoading] = useState(false);
   const [status, setStatus] = useState("");
-  const [mode, setMode] = useState("idle"); // idle | locating | routing
-
-  // Active route state
+  const [mode, setMode] = useState("idle");
+  const [viewMode, setViewMode] = useState("nearby"); // "nearby" | "all"
   const [activeRoute, setActiveRoute] = useState(null);
-  // { hospitalId, distanceKm, durationMin }
 
-  // ------------------------------------------------------------
   // Init map
-  // ------------------------------------------------------------
   useEffect(() => {
     if (mapInstance.current) return;
-
-    const map = L.map(mapRef.current, {
-      center: KATSINA,
-      zoom: 13,
-    });
-
+    const map = L.map(mapRef.current, { center: KATSINA, zoom: 12 });
     L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
       attribution:
         '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
       maxZoom: 19,
     }).addTo(map);
-
     markersLayer.current = L.layerGroup().addTo(map);
     routeLayer.current = L.layerGroup().addTo(map);
     mapInstance.current = map;
   }, []);
 
-  // ------------------------------------------------------------
   // Load hospitals
-  // ------------------------------------------------------------
   const loadNearby = useCallback(async (lat, lng) => {
     const res = await hospitalService.nearby({
       lat,
       lng,
-      radius: 100000,
-      limit: 50,
+      radius: NEARBY_RADIUS_KM * 1000,
+      limit: 60,
     });
     setHospitals(res.hospitals || []);
-    setStatus(`Found ${res.hospitals?.length || 0} hospitals near you`);
+    setStatus(`Found ${res.hospitals?.length || 0} hospitals within ${NEARBY_RADIUS_KM} km`);
   }, []);
 
   const loadAll = useCallback(async () => {
-    const res = await hospitalService.list({ limit: 200 });
+    const res = await hospitalService.list({ limit: 500 });
     setHospitals(res.hospitals || []);
-    setStatus(`${res.hospitals?.length || 0} hospitals loaded`);
+    setStatus(`${res.total || res.hospitals?.length || 0} hospitals (showing first 500)`);
   }, []);
 
-  // ------------------------------------------------------------
-  // On URL params change
-  // ------------------------------------------------------------
+  // URL params
   useEffect(() => {
     const lat = params.get("lat");
     const lng = params.get("lng");
     const nearby = params.get("nearby");
-
     const run = async () => {
       setLoading(true);
       setStatus("");
       try {
         if (lat && lng && nearby) {
           setUserPos([Number(lat), Number(lng)]);
-          mapInstance.current.setView([Number(lat), Number(lng)], 13);
+          mapInstance.current.setView([Number(lat), Number(lng)], 12);
           await loadNearby(lat, lng);
+          setViewMode("nearby");
         } else {
           await loadAll();
+          setViewMode("all");
         }
       } catch (err) {
         console.error(err);
@@ -147,9 +130,7 @@ const MapPage = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [params]);
 
-  // ------------------------------------------------------------
   // Render markers
-  // ------------------------------------------------------------
   useEffect(() => {
     if (!mapInstance.current || !markersLayer.current) return;
     markersLayer.current.clearLayers();
@@ -157,7 +138,6 @@ const MapPage = () => {
     hospitals.forEach((h) => {
       if (!h.location?.coordinates) return;
       const [lng, lat] = h.location.coordinates;
-
       const marker = L.marker([lat, lng]);
       const dist = h.distanceKm ? `${h.distanceKm} km · ${h.etaMinutes} min` : "";
 
@@ -166,16 +146,13 @@ const MapPage = () => {
           <strong style="display:block;margin-bottom:4px;font-size:14px">${h.name}</strong>
           <div style="font-size:12px;color:#64748b;margin-bottom:6px">${h.address}</div>
           ${dist ? `<div style="font-size:12px;color:#2563eb;margin-bottom:6px">📍 ${dist}</div>` : ""}
-          <div style="display:flex;gap:6px">
-            <a href="/hospitals/${h.slug}" style="font-size:12px;color:#2563eb">View details</a>
-          </div>
+          <a href="/hospitals/${h.slug}" style="font-size:12px;color:#2563eb">View details</a>
         </div>
       `);
 
       marker.addTo(markersLayer.current);
     });
 
-    // User marker
     if (userMarker.current) {
       mapInstance.current.removeLayer(userMarker.current);
       userMarker.current = null;
@@ -186,8 +163,7 @@ const MapPage = () => {
         .bindPopup("You are here");
     }
 
-    // Fit bounds only when NOT routing
-    if (!activeRoute && hospitals.length > 0) {
+    if (!activeRoute && hospitals.length > 0 && hospitals.length <= 200) {
       const points = hospitals
         .filter((h) => h.location?.coordinates)
         .map((h) => {
@@ -202,13 +178,11 @@ const MapPage = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hospitals, userPos]);
 
-  // ------------------------------------------------------------
-  // Geocode-free auto locate: try GPS, fall back to Katsina
-  // ------------------------------------------------------------
+  // GPS
   const tryGPS = ({ silent = false } = {}) =>
     new Promise((resolve) => {
       if (!navigator.geolocation) {
-        if (!silent) setStatus("Geolocation not supported. Showing Katsina.");
+        if (!silent) setStatus("Geolocation not supported. Using Katsina.");
         resolve(null);
         return;
       }
@@ -216,29 +190,24 @@ const MapPage = () => {
         (pos) => {
           const { latitude, longitude } = pos.coords;
           const distFromKatsina = distanceKm(latitude, longitude, ...KATSINA);
-          // Sanity: if GPS says we're very far from where the FYP is based,
-          // it's almost certainly IP-based, so fall back to Katsina.
           if (distFromKatsina > WRONG_LOCATION_THRESHOLD_KM) {
-            if (!silent)
-              setStatus(
-                "GPS looks IP-based (Kaduna?). Falling back to Katsina demo mode."
-              );
+            if (!silent) setStatus("GPS looked IP-based. Using Katsina.");
             resolve(null);
           } else {
             resolve([latitude, longitude]);
           }
         },
         () => {
-          if (!silent) setStatus("Location denied. Falling back to Katsina.");
+          if (!silent) setStatus("Location denied. Using Katsina.");
           resolve(null);
         },
-        { enableHighAccuracy: true, timeout: 10000 }
+        { enableHighAccuracy: true, timeout: 8000 }
       );
     });
 
   const applyLocation = async (latlng, label) => {
     setUserPos(latlng);
-    mapInstance.current.setView(latlng, 13);
+    mapInstance.current.setView(latlng, 12);
     setStatus(label);
     try {
       await loadNearby(latlng[0], latlng[1]);
@@ -251,83 +220,75 @@ const MapPage = () => {
     setMode("locating");
     setStatus("Getting your location...");
     const gps = await tryGPS();
-    if (gps) {
-      await applyLocation(gps, "Using your GPS location");
-    } else {
-      await applyLocation(KATSINA, "Katsina demo mode (GPS unavailable)");
-    }
+    if (gps) await applyLocation(gps, "Using your GPS location");
+    else await applyLocation(KATSINA, "Katsina demo mode");
+    setViewMode("nearby");
     setMode("idle");
   };
 
   const jumpToKatsina = async () => {
     setMode("locating");
     await applyLocation(KATSINA, "Katsina city center");
+    setViewMode("nearby");
     setMode("idle");
   };
 
-  // ------------------------------------------------------------
-  // Auto-run "Find Near Me" the first time the page loads
-  // (so users don't have to click)
-  // ------------------------------------------------------------
+  const showAll = async () => {
+    setMode("loading");
+    setStatus("Loading all hospitals...");
+    await loadAll();
+    setViewMode("all");
+    // Fit Nigeria
+    mapInstance.current.setView([10.5, 7.5], 6);
+    setMode("idle");
+  };
+
+  // Auto-locate on first load if no URL params
   useEffect(() => {
     const hasLatLng = params.get("lat") && params.get("lng");
-    if (hasLatLng) return; // URL already specified a location
+    if (hasLatLng) return;
     const auto = async () => {
       setMode("locating");
       setStatus("Detecting your location...");
       const gps = await tryGPS({ silent: true });
-      if (gps) {
-        await applyLocation(gps, "Using your GPS location");
-      } else {
-        await applyLocation(KATSINA, "Katsina city center (default)");
-      }
+      if (gps) await applyLocation(gps, "Using your GPS location");
+      else await applyLocation(KATSINA, "Katsina city center (default)");
+      setViewMode("nearby");
       setMode("idle");
     };
     auto();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // ------------------------------------------------------------
   // Route
-  // ------------------------------------------------------------
   const handleRoute = async (hospital) => {
     if (!userPos) {
       setStatus("Set your location first (Find Near Me).");
       return;
     }
     const [lng, lat] = hospital.location.coordinates;
-
     setMode("routing");
     setStatus(`Routing to ${hospital.name}...`);
-
     try {
       const route = await getRoute(
         { lat: userPos[0], lng: userPos[1] },
         { lat, lng }
       );
-
-      // Draw route line
       routeLayer.current.clearLayers();
       if (destMarker.current) {
         mapInstance.current.removeLayer(destMarker.current);
       }
-
       L.polyline(route.coordinates, {
         color: "#2563eb",
         weight: 5,
         opacity: 0.85,
         lineJoin: "round",
       }).addTo(routeLayer.current);
-
       destMarker.current = L.marker([lat, lng], { icon: destIcon })
         .addTo(mapInstance.current)
         .bindPopup(hospital.name)
         .openPopup();
-
-      // Fit to route
-      const bounds = L.latLngBounds(route.coordinates);
-      mapInstance.current.fitBounds(bounds.pad(0.2));
-
+      mapInstance.current.fitBounds(L.latLngBounds(route.coordinates).pad(0.2));
       setActiveRoute({
         hospitalId: hospital._id,
         name: hospital.name,
@@ -335,7 +296,6 @@ const MapPage = () => {
         distanceKm: route.distanceKm,
         durationMin: route.durationMin,
       });
-
       setStatus(`Route ready: ${route.distanceKm} km · ${route.durationMin} min`);
     } catch (err) {
       console.error(err);
@@ -353,65 +313,61 @@ const MapPage = () => {
     }
     setActiveRoute(null);
     setStatus("");
-    if (userPos) mapInstance.current.setView(userPos, 13);
+    if (userPos) mapInstance.current.setView(userPos, 12);
   };
 
-
-  // Auto-route when ?destSlug= / destLat / destLng are in URL
+  // Auto-route from URL
   useEffect(() => {
     const destSlug = params.get("destSlug");
     const destLat = params.get("destLat");
     const destLng = params.get("destLng");
     if (!destSlug || !destLat || !destLng) return;
-    if (!userPos) return; // wait for user location
-    if (activeRoute?.hospitalId) return; // already routed
-
-    const fake = {
+    if (!userPos) return;
+    if (activeRoute?.hospitalId) return;
+    handleRoute({
       _id: destSlug,
       name: "Destination",
       slug: destSlug,
       location: { coordinates: [Number(destLng), Number(destLat)] },
-    };
-    handleRoute(fake);
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [userPos, params]);
 
-  // ------------------------------------------------------------
-  // Render
-  // ------------------------------------------------------------
   return (
     <div className="map-page">
       <div className="map-sidebar">
         <div className="map-sidebar-head">
           <h2>Hospital Map</h2>
-
           <div className="map-btn-row">
             <button
               className="btn btn-primary flex-1"
               onClick={findNearMe}
               disabled={mode !== "idle"}
             >
-              {mode === "locating" ? "Locating..." : "📍 Find Near Me"}
+              {mode === "locating" ? "Locating..." : "📍 Near Me"}
             </button>
             <button
               className="btn btn-outline"
               onClick={jumpToKatsina}
               disabled={mode !== "idle"}
-              title="Use Katsina city center (demo mode)"
             >
               Katsina
             </button>
+            <button
+              className="btn btn-outline"
+              onClick={showAll}
+              disabled={mode !== "idle"}
+              title="Show hospitals everywhere"
+            >
+              All
+            </button>
           </div>
-
           {status && <p className="map-status">{status}</p>}
-
           {activeRoute && (
             <div className="route-panel">
               <div className="route-panel-head">
                 <strong>Route to {activeRoute.name}</strong>
-                <button className="route-close" onClick={clearRoute}>
-                  ×
-                </button>
+                <button className="route-close" onClick={clearRoute}>×</button>
               </div>
               <div className="route-metrics">
                 <div>
@@ -470,7 +426,6 @@ const MapPage = () => {
           ))}
         </div>
       </div>
-
       <div className="map-container" ref={mapRef} />
     </div>
   );
